@@ -50,9 +50,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            _state.update {it.copy(shuffle = shuffleModeEnabled)}
-        }
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = syncMode()
+
+        override fun onRepeatModeChanged(repeatMode: Int) = syncMode()
     }
 
     init {
@@ -91,11 +91,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         if (!s.loaded) return
 
-//        if (p.mediaItemCount == 0 && s.songs.isNotEmpty()) {
-//            p.setMediaItems(s.songs.map { it.toMediaItem() })
-//            p.prepare()
-//        }
-
         val sameList = p.mediaItemCount == s.songs.size &&
                 s.songs.indices.all { p.getMediaItemAt(it).mediaId == s.songs[it].id.toString() }
 
@@ -116,14 +111,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 isPlaying = p.isPlaying,
-                loopOne = p.repeatMode == Player.REPEAT_MODE_ONE,
+                mode = p.currentMode(),
                 currentIndex = if (started) p.currentMediaItemIndex else -1,
-                shuffle = p.shuffleModeEnabled,
                 positionMs = p.currentPosition,
                 durationMs = p.duration.coerceAtLeast(0L)
             )
         }
 
+    }
+
+    private fun syncMode() {
+        val p = player ?: return
+        _state.update { it.copy(mode = p.currentMode()) }
     }
 
     fun playAt(index: Int) {
@@ -149,12 +148,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val p = player ?: return
         val s = _state.value
         if (s.songs.isEmpty()) return
-        if (p.shuffleModeEnabled){
-            if(p.hasNextMediaItem()) p.seekToNextMediaItem()
+        if (p.shuffleModeEnabled) {
+            if (p.hasNextMediaItem()) p.seekToNextMediaItem()
             else p.seekTo(p.currentTimeline.getFirstWindowIndex(true), 0L)
             p.play()
         } else {
-            playAt((s.currentIndex + 1) % s.songs.size)
+            playAt(nextIndex(s.currentIndex, s.songs.size))
         }
     }
 
@@ -162,27 +161,35 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val p = player ?: return
         val s = _state.value
         if (s.songs.isEmpty()) return
-        if(p.shuffleModeEnabled){
-            if(p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
+        if (p.shuffleModeEnabled) {
+            if (p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
             else p.seekTo(p.currentTimeline.getLastWindowIndex(true), 0L)
             p.play()
         } else {
-            playAt(if(s.currentIndex > 0) s.currentIndex - 1 else s.songs.size - 1)
+            playAt(previousIndex(s.currentIndex, s.songs.size))
         }
     }
 
-    fun toggleLoop() {
+    fun cycleMode() {
         val p = player ?: return
-        val loop = !_state.value.loopOne
-        p.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
-        _state.update { it.copy(loopOne = loop) }
-    }
+        val next = p.currentMode().next()
+        when (next) {
+            PlayMode.NORMAL -> {
+                p.shuffleModeEnabled = false
+                p.repeatMode = Player.REPEAT_MODE_ALL
+            }
 
-    fun toggleShuffle(){
-        val p = player ?: return
-        val enabled = !p.shuffleModeEnabled
-        p.shuffleModeEnabled = enabled
-        _state.update { it.copy(shuffle = enabled) }
+            PlayMode.LOOP -> {
+                p.shuffleModeEnabled = false
+                p.repeatMode = Player.REPEAT_MODE_ONE
+            }
+
+            PlayMode.SHUFFLE -> {
+                p.shuffleModeEnabled = true
+                p.repeatMode = Player.REPEAT_MODE_ALL
+            }
+        }
+        _state.update { it.copy(mode = next) }
     }
 
     fun seekTo(ms: Long) {
@@ -207,4 +214,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     .build()
             )
             .build()
+}
+
+private fun Player.currentMode(): PlayMode = when {
+    shuffleModeEnabled -> PlayMode.SHUFFLE
+    repeatMode == Player.REPEAT_MODE_ONE -> PlayMode.LOOP
+    else -> PlayMode.NORMAL
 }
