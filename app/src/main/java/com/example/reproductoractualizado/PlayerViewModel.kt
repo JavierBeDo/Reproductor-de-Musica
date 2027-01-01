@@ -153,7 +153,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             else p.seekTo(p.currentTimeline.getFirstWindowIndex(true), 0L)
             p.play()
         } else {
-            playAt((s.currentIndex + 1) % s.songs.size)
+            playAt(nextIndex(s.currentIndex, s.songs.size))
         }
     }
 
@@ -166,17 +166,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             else p.seekTo(p.currentTimeline.getLastWindowIndex(true), 0L)
             p.play()
         } else {
-            playAt(if (s.currentIndex > 0) s.currentIndex - 1 else s.songs.size - 1)
+            playAt(previousIndex(s.currentIndex, s.songs.size))
         }
     }
 
     fun cycleMode() {
         val p = player ?: return
-        val next = when (p.currentMode()) {
-            PlayMode.NORMAL -> PlayMode.LOOP
-            PlayMode.LOOP -> PlayMode.SHUFFLE
-            PlayMode.SHUFFLE -> PlayMode.NORMAL
-        }
+        val next = p.currentMode().next()
         when (next) {
             PlayMode.NORMAL -> {
                 p.shuffleModeEnabled = false

@@ -63,19 +63,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.launch
-import java.text.Normalizer
 
 private const val OPEN_PLAYER_ON_SONG_CLICK = true
-
-fun formatTime(ms: Long): String {
-    val totalSeconds = ms / 1000
-    return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
-}
-
-private fun String.normalized(): String =
-    Normalizer.normalize(this, Normalizer.Form.NFD)
-        .replace("\\p{Mn}+".toRegex(), "")
-        .lowercase()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,12 +76,8 @@ fun MusicApp(viewModel: PlayerViewModel = viewModel()) {
     val focusManager = LocalFocusManager.current
 
     val visibleSongs = remember(state.songs, query) {
-        val q = query.trim().normalized()
         state.songs.withIndex().filter { (_, song) ->
-            q.isEmpty() ||
-                    song.title.normalized().contains(q) ||
-                    song.artist.normalized().contains(q)
-
+            matchesSearch(query, song.title, song.artist)
         }
     }
 
